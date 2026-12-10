@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/kwantv/asset_vault/apps/api/internal/auth"
 	db "github.com/kwantv/asset_vault/apps/api/internal/database/generated"
 )
 
@@ -39,9 +38,7 @@ type Service struct {
 }
 
 func NewService(repository UserRepository) *Service {
-	return &Service{
-		repository: repository,
-	}
+	return &Service{repository: repository}
 }
 
 func (s *Service) Register(ctx context.Context, email string, password string) error {
@@ -57,7 +54,7 @@ func (s *Service) Register(ctx context.Context, email string, password string) e
 		return err
 	}
 
-	passwordHash, err := auth.HashPassword(password)
+	passwordHash, err := HashPassword(password)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
@@ -99,7 +96,7 @@ func (s *Service) Authenticate(ctx context.Context, email string, password strin
 		return pgtype.UUID{}, fmt.Errorf("user has no password hash")
 	}
 
-	valid, err := auth.VerifyPassword(password, account.PasswordHash.String)
+	valid, err := VerifyPassword(password, account.PasswordHash.String)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("verify password: %w", err)
 	}
@@ -141,7 +138,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID pgtype.UUID, curren
 		return ErrInvalidCredentials
 	}
 
-	valid, err := auth.VerifyPassword(currentPassword, account.PasswordHash.String)
+	valid, err := VerifyPassword(currentPassword, account.PasswordHash.String)
 	if err != nil {
 		return fmt.Errorf("verify current password: %w", err)
 	}
@@ -154,7 +151,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID pgtype.UUID, curren
 		return ErrInvalidInput
 	}
 
-	newPasswordHash, err := auth.HashPassword(newPassword)
+	newPasswordHash, err := HashPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("hash new password: %w", err)
 	}

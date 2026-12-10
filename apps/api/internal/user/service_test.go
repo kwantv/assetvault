@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/kwantv/asset_vault/apps/api/internal/auth"
 	db "github.com/kwantv/asset_vault/apps/api/internal/database/generated"
 )
 
@@ -123,7 +122,7 @@ func TestRegisterNormalizesEmailAndHashesPassword(t *testing.T) {
 		t.Fatal("repository received the plaintext password")
 	}
 
-	match, err := auth.VerifyPassword(
+	match, err := VerifyPassword(
 		password,
 		repository.createdPasswordHash,
 	)

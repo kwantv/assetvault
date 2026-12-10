@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"net/http"
 	"time"
@@ -10,17 +9,28 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+
+	"github.com/kwantv/asset_vault/apps/api/internal/asset"
+	"github.com/kwantv/asset_vault/apps/api/internal/auth"
+	"github.com/kwantv/asset_vault/apps/api/internal/httpx"
+	"github.com/kwantv/asset_vault/apps/api/internal/user"
 )
 
 type DBPinger interface {
 	Ping(ctx context.Context) error
 }
 
-func NewRouter(db DBPinger, userHandler *UserHandler, authHandler *AuthHandler, frontendOrigin string) http.Handler {
+func NewRouter(
+	db DBPinger,
+	userHandler *user.Handler,
+	authHandler *auth.Handler,
+	authMiddleware *auth.Middleware,
+	assetHandler *asset.Handler,
+	frontendOrigin string,
+) http.Handler {
 	router := chi.NewRouter()
 
 	router.Use(middleware.RequestID)
-	router.Use(middleware.RealIP)
 	router.Use(middleware.Logger)
 	router.Use(middleware.Recoverer)
 
@@ -37,20 +47,15 @@ func NewRouter(db DBPinger, userHandler *UserHandler, authHandler *AuthHandler, 
 	router.Get("/health", healthHandler)
 	router.Get("/ready", readinessHandler(db))
 
-	authMiddleware := NewAuthMiddleware(authHandler.sessions)
-
 	router.Route("/api/v1", func(r chi.Router) {
-		r.Post("/users", userHandler.Register)
-
-		r.Post("/auth/login", authHandler.Login)
-		r.Post("/auth/logout", authHandler.Logout)
+		r.Mount("/users", user.Routes(userHandler))
+		r.Mount("/auth", auth.Routes(authHandler, authMiddleware))
 
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.Authenticate)
-			r.Use(RequireAuth)
+			r.Use(auth.RequireAuth)
 
-			r.Get("/auth/me", authHandler.Me)
-			r.Post("/users/me/password", authHandler.ChangePassword)
+			r.Mount("/assets", asset.Routes(assetHandler))
 		})
 	})
 
@@ -58,9 +63,8 @@ func NewRouter(db DBPinger, userHandler *UserHandler, authHandler *AuthHandler, 
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status":      "ok",
-		"application": "assetvault",
+	_ = httpx.WriteJSON(w, http.StatusOK, map[string]string{
+		"msg": "healthy",
 	})
 }
 
@@ -72,25 +76,14 @@ func readinessHandler(db DBPinger) http.HandlerFunc {
 		if err := db.Ping(ctx); err != nil {
 			log.Printf("readiness check failed: %v", err)
 
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-				"status":   "unavailable",
-				"database": "disconnected",
+			_ = httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"msg": "database disconnected",
 			})
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":   "ready",
-			"database": "connected",
+		_ = httpx.WriteJSON(w, http.StatusOK, map[string]string{
+			"msg": "ready",
 		})
-	}
-}
-
-func writeJSON(w http.ResponseWriter, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-
-	if err := json.NewEncoder(w).Encode(data); err != nil {
-		log.Printf("failed to encode health response: %v", err)
 	}
 }

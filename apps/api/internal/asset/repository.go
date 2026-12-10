@@ -2,7 +2,9 @@ package asset
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	db "github.com/kwantv/asset_vault/apps/api/internal/database/generated"
@@ -27,14 +29,24 @@ func (r *Repository) ListByUser(ctx context.Context, userID pgtype.UUID) ([]db.A
 }
 
 func (r *Repository) GetByID(ctx context.Context, id, userID pgtype.UUID) (db.Asset, error) {
-	return r.queries.GetAssetByID(ctx, db.GetAssetByIDParams{
+	item, err := r.queries.GetAssetByID(ctx, db.GetAssetByIDParams{
 		ID:     id,
 		UserID: userID,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.Asset{}, ErrNotFound
+	}
+
+	return item, err
 }
 
 func (r *Repository) Update(ctx context.Context, arg db.UpdateAssetParams) (db.Asset, error) {
-	return r.queries.UpdateAsset(ctx, arg)
+	item, err := r.queries.UpdateAsset(ctx, arg)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.Asset{}, ErrNotFound
+	}
+
+	return item, err
 }
 
 func (r *Repository) Delete(ctx context.Context, id, userID pgtype.UUID) (int64, error) {

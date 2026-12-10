@@ -11,10 +11,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kwantv/asset_vault/apps/api/internal/asset"
+	"github.com/kwantv/asset_vault/apps/api/internal/auth"
 	"github.com/kwantv/asset_vault/apps/api/internal/config"
 	"github.com/kwantv/asset_vault/apps/api/internal/database"
 	"github.com/kwantv/asset_vault/apps/api/internal/server"
 	"github.com/kwantv/asset_vault/apps/api/internal/session"
+	"github.com/kwantv/asset_vault/apps/api/internal/storage"
 	"github.com/kwantv/asset_vault/apps/api/internal/user"
 )
 
@@ -46,17 +49,24 @@ func run() error {
 	// User dependencies
 	userRepository := user.NewRepository(pool)
 	userService := user.NewService(userRepository)
-	userHandler := server.NewUserHandler(userService)
+	userHandler := user.NewHandler(userService)
 
 	// Session dependencies
 	sessionRepository := session.NewRepository(pool)
 	sessionService := session.NewService(sessionRepository)
 
 	// Auth handler
-	authHandler := server.NewAuthHandler(userService, sessionService, cfg.CookieSecure)
+	authHandler := auth.NewHandler(userService, sessionService, cfg.CookieSecure)
+	authMiddleware := auth.NewMiddleware(sessionService)
+
+	assetStorage := storage.NewLocal(cfg.AssetStoragePath)
+
+	assetRepository := asset.NewRepository(pool)
+	assetService := asset.NewService(assetRepository, assetStorage)
+	assetHandler := asset.NewHandler(assetService)
 
 	// HTTP server
-	router := server.NewRouter(pool, userHandler, authHandler, cfg.FrontendOrigin)
+	router := server.NewRouter(pool, userHandler, authHandler, authMiddleware, assetHandler, cfg.FrontendOrigin)
 	app := server.New(router, cfg.Port)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

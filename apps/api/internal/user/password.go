@@ -1,4 +1,4 @@
-package auth
+package user
 
 import (
 	"crypto/rand"
@@ -11,12 +11,14 @@ import (
 )
 
 const (
-	timeCost    = 3
-	memoryCost  = 64 * 1024
-	parallelism = 2
-	saltLength  = 16
-	keyLength   = 32
+	timeCost    uint32 = 3
+	memoryCost  uint32 = 64 * 1024 // KiB
+	parallelism uint8  = 2
+	saltLength         = 16
+	keyLength          = 32
 
+	// Bounds accepted when verifying stored hashes (guards against DoS
+	// from a tampered or corrupted hash value).
 	minMemoryCost  = 16 * 1024
 	maxMemoryCost  = 256 * 1024
 	minTimeCost    = 1
@@ -25,33 +27,22 @@ const (
 	maxParallelism = 8
 )
 
+// Hash returns a PHC-formatted argon2id hash:
+// $argon2id$v=19$m=65536,t=3,p=2$<salt>$<hash>
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, saltLength)
-
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("generate password salt: %w", err)
 	}
 
-	hash := argon2.IDKey(
-		[]byte(password),
-		salt,
-		timeCost,
-		memoryCost,
-		parallelism,
-		keyLength,
-	)
-
-	encodedSalt := base64.RawStdEncoding.EncodeToString(salt)
-	encodedHash := base64.RawStdEncoding.EncodeToString(hash)
+	key := argon2.IDKey([]byte(password), salt, timeCost, memoryCost, parallelism, keyLength)
 
 	return fmt.Sprintf(
-		"argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
+		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
-		memoryCost,
-		timeCost,
-		parallelism,
-		encodedSalt,
-		encodedHash,
+		memoryCost, timeCost, parallelism,
+		base64.RawStdEncoding.EncodeToString(salt),
+		base64.RawStdEncoding.EncodeToString(key),
 	), nil
 }
 

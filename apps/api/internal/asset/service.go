@@ -2,23 +2,28 @@ package asset
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/kwantv/asset_vault/apps/api/internal/database/generated"
+	"github.com/kwantv/asset_vault/apps/api/internal/storage"
 )
 
-var ErrInvalidInput = errors.New("invalid asset input")
 var ErrNotFound = errors.New("asset not found")
 
 type Service struct {
-	repo *Repository
+	repo    *Repository
+	storage storage.Storage
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, storage storage.Storage) *Service {
+	return &Service{repo: repo, storage: storage}
 }
 
 type CreateInput struct {
@@ -27,7 +32,6 @@ type CreateInput struct {
 	FileName    string
 	ContentType string
 	SizeBytes   int64
-	StorageKey  string
 }
 
 type UpdateInput struct {
@@ -35,23 +39,33 @@ type UpdateInput struct {
 	Description string
 }
 
-func (s *Service) Create(ctx context.Context, userID pgtype.UUID, input CreateInput) (db.Asset, error) {
-	input.Name = strings.TrimSpace(input.Name)
-
-	if input.Name == "" || input.FileName == "" || input.ContentType == "" ||
-		input.StorageKey == "" || input.SizeBytes <= 0 {
-		return db.Asset{}, ErrInvalidInput
+func (s *Service) Create(ctx context.Context, userID pgtype.UUID, input CreateInput, file io.Reader) (db.Asset, error) {
+	var key [16]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return db.Asset{}, fmt.Errorf("generate storage key: %w", err)
 	}
 
-	return s.repo.Create(ctx, db.CreateAssetParams{
+	storageKey := hex.EncodeToString(key[:])
+
+	if err := s.storage.Save(ctx, storageKey, file); err != nil {
+		return db.Asset{}, fmt.Errorf("store asset: %w", err)
+	}
+
+	item, err := s.repo.Create(ctx, db.CreateAssetParams{
 		UserID:      userID,
-		Name:        input.Name,
+		Name:        strings.TrimSpace(input.Name),
 		Description: pgtype.Text{String: input.Description, Valid: input.Description != ""},
-		FileName:    input.FileName,
+		FileName:    filepath.Base(input.FileName),
 		ContentType: input.ContentType,
 		SizeBytes:   input.SizeBytes,
-		StorageKey:  input.StorageKey,
+		StorageKey:  storageKey,
 	})
+	if err != nil {
+		_ = s.storage.Delete(ctx, storageKey)
+		return db.Asset{}, fmt.Errorf("create asset: %w", err)
+	}
+
+	return item, nil
 }
 
 func (s *Service) ListByUser(ctx context.Context, userID pgtype.UUID) ([]db.Asset, error) {
@@ -59,36 +73,24 @@ func (s *Service) ListByUser(ctx context.Context, userID pgtype.UUID) ([]db.Asse
 }
 
 func (s *Service) GetByID(ctx context.Context, userID, assetID pgtype.UUID) (db.Asset, error) {
-	asset, err := s.repo.GetByID(ctx, assetID, userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return db.Asset{}, ErrNotFound
-	}
-
-	return asset, nil
+	return s.repo.GetByID(ctx, assetID, userID)
 }
 
 func (s *Service) Update(ctx context.Context, userID, assetID pgtype.UUID, input UpdateInput) (db.Asset, error) {
-	input.Name = strings.TrimSpace(input.Name)
-
-	if input.Name == "" {
-		return db.Asset{}, ErrInvalidInput
-	}
-
-	asset, err := s.repo.Update(ctx, db.UpdateAssetParams{
+	return s.repo.Update(ctx, db.UpdateAssetParams{
 		ID:          assetID,
 		UserID:      userID,
-		Name:        input.Name,
+		Name:        strings.TrimSpace(input.Name),
 		Description: pgtype.Text{String: input.Description, Valid: input.Description != ""},
 	})
-
-	if errors.Is(err, pgx.ErrNoRows) {
-		return db.Asset{}, ErrNotFound
-	}
-
-	return asset, err
 }
 
 func (s *Service) Delete(ctx context.Context, userID, assetID pgtype.UUID) error {
+	item, err := s.GetByID(ctx, userID, assetID)
+	if err != nil {
+		return err
+	}
+
 	rows, err := s.repo.Delete(ctx, assetID, userID)
 	if err != nil {
 		return err
@@ -98,5 +100,23 @@ func (s *Service) Delete(ctx context.Context, userID, assetID pgtype.UUID) error
 		return ErrNotFound
 	}
 
+	if err := s.storage.Delete(ctx, item.StorageKey); err != nil {
+		return fmt.Errorf("delete asset file: %w", err)
+	}
+
 	return nil
+}
+
+func (s *Service) OpenFile(ctx context.Context, userID, assetID pgtype.UUID) (db.Asset, io.ReadCloser, error) {
+	item, err := s.GetByID(ctx, userID, assetID)
+	if err != nil {
+		return db.Asset{}, nil, err
+	}
+
+	file, err := s.storage.Open(ctx, item.StorageKey)
+	if err != nil {
+		return db.Asset{}, nil, fmt.Errorf("open asset file: %w", err)
+	}
+
+	return item, file, nil
 }

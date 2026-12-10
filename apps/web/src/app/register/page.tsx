@@ -17,5 +17,9 @@ async function Register() {
 }
 
 export default function Page() {
-  return <Suspense fallback={<p>Loading...</p>}><Register/></Suspense>
+  return (
+    <Suspense fallback={<p>Loading...</p>}>
+      <Register />
+    </Suspense>
+  );
 }

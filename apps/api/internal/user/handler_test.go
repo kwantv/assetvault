@@ -1,4 +1,4 @@
-package server
+package user
 
 import (
 	"context"
@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/kwantv/asset_vault/apps/api/internal/user"
 )
 
 type fakeUserService struct {
@@ -62,14 +60,14 @@ func TestUserHandlerRegister(t *testing.T) {
 		{
 			name:           "invalid input",
 			body:           `{"email":"invalid","password":"my-secure-password"}`,
-			serviceErr:     user.ErrInvalidInput,
+			serviceErr:     ErrInvalidInput,
 			expectedStatus: http.StatusBadRequest,
 			expectCall:     true,
 		},
 		{
 			name:           "duplicate email",
 			body:           `{"email":"alex@example.com","password":"my-secure-password"}`,
-			serviceErr:     user.ErrEmailAlreadyExists,
+			serviceErr:     ErrEmailAlreadyExists,
 			expectedStatus: http.StatusConflict,
 			expectCall:     true,
 		},
@@ -88,7 +86,7 @@ func TestUserHandlerRegister(t *testing.T) {
 				registerErr: tt.serviceErr,
 			}
 
-			handler := NewUserHandler(service)
+			handler := NewHandler(service)
 
 			request := httptest.NewRequest(
 				http.MethodPost,
@@ -132,7 +130,7 @@ func TestUserHandlerRegister(t *testing.T) {
 
 func TestUserHandlerRegisterRejectsOversizedBody(t *testing.T) {
 	service := &fakeUserService{}
-	handler := NewUserHandler(service)
+	handler := NewHandler(service)
 
 	body := `{"email":"alex@example.com","password":"` +
 		strings.Repeat("a", 1<<20) + `"}`
