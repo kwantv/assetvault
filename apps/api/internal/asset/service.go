@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +33,7 @@ type CreateInput struct {
 	FileName    string
 	ContentType string
 	SizeBytes   int64
+	Metadata    Metadata
 }
 
 type UpdateInput struct {
@@ -39,7 +41,20 @@ type UpdateInput struct {
 	Description string
 }
 
+type ListResult struct {
+	Items      []db.Asset `json:"items"`
+	Total      int64      `json:"total"`
+	Page       int        `json:"page"`
+	Limit      int        `json:"limit"`
+	TotalPages int        `json:"total_pages"`
+}
+
 func (s *Service) Create(ctx context.Context, userID pgtype.UUID, input CreateInput, file io.Reader) (db.Asset, error) {
+	metadata, err := json.Marshal(input.Metadata)
+	if err != nil {
+		return db.Asset{}, fmt.Errorf("marshal asset metadata: %w", err)
+	}
+
 	var key [16]byte
 	if _, err := rand.Read(key[:]); err != nil {
 		return db.Asset{}, fmt.Errorf("generate storage key: %w", err)
@@ -59,6 +74,7 @@ func (s *Service) Create(ctx context.Context, userID pgtype.UUID, input CreateIn
 		ContentType: input.ContentType,
 		SizeBytes:   input.SizeBytes,
 		StorageKey:  storageKey,
+		Metadata:    json.RawMessage(metadata),
 	})
 	if err != nil {
 		_ = s.storage.Delete(ctx, storageKey)
@@ -68,8 +84,39 @@ func (s *Service) Create(ctx context.Context, userID pgtype.UUID, input CreateIn
 	return item, nil
 }
 
-func (s *Service) ListByUser(ctx context.Context, userID pgtype.UUID) ([]db.Asset, error) {
-	return s.repo.ListByUser(ctx, userID)
+func (s *Service) List(
+	ctx context.Context,
+	userID pgtype.UUID,
+	search string,
+	sort string,
+	page int,
+	limit int,
+) (ListResult, error) {
+	offset := int32((page - 1) * limit)
+
+	items, err := s.repo.ListByUser(ctx, db.ListAssetByUserParams{
+		UserID:     userID,
+		Search:     search,
+		Sort:       sort,
+		PageOffset: offset,
+		PageLimit:  int32(limit),
+	})
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	total, err := s.repo.CountByUser(ctx, userID, search)
+	if err != nil {
+		return ListResult{}, err
+	}
+
+	return ListResult{
+		Items:      items,
+		Total:      total,
+		Page:       page,
+		Limit:      limit,
+		TotalPages: int((total + int64(limit) - 1) / int64(limit)),
+	}, nil
 }
 
 func (s *Service) GetByID(ctx context.Context, userID, assetID pgtype.UUID) (db.Asset, error) {

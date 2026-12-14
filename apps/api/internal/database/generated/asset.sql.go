@@ -7,9 +7,34 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const countAssetByUser = `-- name: CountAssetByUser :one
+SELECT    COUNT(*)
+FROM      assets
+WHERE     user_id = $1
+AND       (
+          $2::TEXT = ''
+OR        name ILIKE '%' || $2::TEXT || '%'
+OR        file_name ILIKE '%' || $2::TEXT || '%'
+OR        COALESCE(description, '') ILIKE '%' || $2::TEXT || '%'
+          )
+`
+
+type CountAssetByUserParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Search string      `json:"search"`
+}
+
+func (q *Queries) CountAssetByUser(ctx context.Context, arg CountAssetByUserParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAssetByUser, arg.UserID, arg.Search)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const createAsset = `-- name: CreateAsset :one
 INSERT    INTO assets (
@@ -19,20 +44,22 @@ INSERT    INTO assets (
           file_name,
           content_type,
           size_bytes,
-          storage_key
+          storage_key,
+          metadata
           )
-VALUES    ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at
+VALUES    ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at, metadata
 `
 
 type CreateAssetParams struct {
-	UserID      pgtype.UUID
-	Name        string
-	Description pgtype.Text
-	FileName    string
-	ContentType string
-	SizeBytes   int64
-	StorageKey  string
+	UserID      pgtype.UUID     `json:"user_id"`
+	Name        string          `json:"name"`
+	Description pgtype.Text     `json:"description"`
+	FileName    string          `json:"file_name"`
+	ContentType string          `json:"content_type"`
+	SizeBytes   int64           `json:"size_bytes"`
+	StorageKey  string          `json:"storage_key"`
+	Metadata    json.RawMessage `json:"metadata"`
 }
 
 func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error) {
@@ -44,6 +71,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		arg.ContentType,
 		arg.SizeBytes,
 		arg.StorageKey,
+		arg.Metadata,
 	)
 	var i Asset
 	err := row.Scan(
@@ -57,6 +85,7 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.StorageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Metadata,
 	)
 	return i, err
 }
@@ -68,8 +97,8 @@ AND       user_id = $2
 `
 
 type DeleteAssetParams struct {
-	ID     pgtype.UUID
-	UserID pgtype.UUID
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
 }
 
 func (q *Queries) DeleteAsset(ctx context.Context, arg DeleteAssetParams) (int64, error) {
@@ -81,7 +110,7 @@ func (q *Queries) DeleteAsset(ctx context.Context, arg DeleteAssetParams) (int64
 }
 
 const getAssetByID = `-- name: GetAssetByID :one
-SELECT    id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at
+SELECT    id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at, metadata
 FROM      assets
 WHERE     id = $1
 AND       user_id = $2
@@ -89,8 +118,8 @@ LIMIT     1
 `
 
 type GetAssetByIDParams struct {
-	ID     pgtype.UUID
-	UserID pgtype.UUID
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
 }
 
 func (q *Queries) GetAssetByID(ctx context.Context, arg GetAssetByIDParams) (Asset, error) {
@@ -107,19 +136,55 @@ func (q *Queries) GetAssetByID(ctx context.Context, arg GetAssetByIDParams) (Ass
 		&i.StorageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Metadata,
 	)
 	return i, err
 }
 
 const listAssetByUser = `-- name: ListAssetByUser :many
-SELECT    id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at
+SELECT    id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at, metadata
 FROM      assets
-WHERE     user_id = $1
-ORDER BY  created_at DESC
+WHERE     user_id = $1::UUID
+AND       (
+          $2::TEXT = ''
+OR        name ILIKE '%' || $2::TEXT || '%'
+OR        file_name ILIKE '%' || $2::TEXT || '%'
+OR        COALESCE(description, '') ILIKE '%' || $2::TEXT || '%'
+          )
+ORDER BY  CASE
+                    WHEN $3::TEXT = 'oldest' THEN created_at
+          END ASC,
+          CASE
+                    WHEN $3::TEXT = 'name' THEN LOWER(name)
+          END ASC,
+          CASE
+                    WHEN $3::TEXT = 'largest' THEN size_bytes
+          END DESC,
+          CASE
+                    WHEN $3::TEXT = 'smallest' THEN size_bytes
+          END ASC,
+          created_at DESC,
+          id DESC
+LIMIT     $5::INT
+OFFSET    $4::INT
 `
 
-func (q *Queries) ListAssetByUser(ctx context.Context, userID pgtype.UUID) ([]Asset, error) {
-	rows, err := q.db.Query(ctx, listAssetByUser, userID)
+type ListAssetByUserParams struct {
+	UserID     pgtype.UUID `json:"user_id"`
+	Search     string      `json:"search"`
+	Sort       string      `json:"sort"`
+	PageOffset int32       `json:"page_offset"`
+	PageLimit  int32       `json:"page_limit"`
+}
+
+func (q *Queries) ListAssetByUser(ctx context.Context, arg ListAssetByUserParams) ([]Asset, error) {
+	rows, err := q.db.Query(ctx, listAssetByUser,
+		arg.UserID,
+		arg.Search,
+		arg.Sort,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +203,7 @@ func (q *Queries) ListAssetByUser(ctx context.Context, userID pgtype.UUID) ([]As
 			&i.StorageKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Metadata,
 		); err != nil {
 			return nil, err
 		}
@@ -156,14 +222,14 @@ SET       name = $3,
           updated_at = NOW()
 WHERE     id = $1
 AND       user_id = $2
-RETURNING id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at
+RETURNING id, user_id, name, description, file_name, content_type, size_bytes, storage_key, created_at, updated_at, metadata
 `
 
 type UpdateAssetParams struct {
-	ID          pgtype.UUID
-	UserID      pgtype.UUID
-	Name        string
-	Description pgtype.Text
+	ID          pgtype.UUID `json:"id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	Name        string      `json:"name"`
+	Description pgtype.Text `json:"description"`
 }
 
 func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset, error) {
@@ -185,6 +251,7 @@ func (q *Queries) UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset
 		&i.StorageKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Metadata,
 	)
 	return i, err
 }

@@ -1,13 +1,14 @@
 package asset
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -99,25 +100,33 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	buf := make([]byte, 512)
-	n, err := io.ReadFull(file, buf)
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return err
+	if strings.ToLower(filepath.Ext(header.Filename)) != ".glb" {
+		return &httpx.APIError{
+			Status: http.StatusUnsupportedMediaType,
+			Msg:    "only GLB files are supported",
+		}
 	}
 
-	contentType := http.DetectContentType(buf[:n])
-	src := io.MultiReader(
-		bytes.NewReader(buf[:n]),
-		file,
-	)
+	metadata, err := parseGLB(file, header.Size)
+	if err != nil {
+		return &httpx.APIError{
+			Status: http.StatusUnsupportedMediaType,
+			Msg:    "invalid or unsupported GLB file",
+		}
+	}
+
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
 
 	created, err := h.assets.Create(r.Context(), userID, CreateInput{
 		Name:        req.Name,
 		Description: req.Description,
 		FileName:    header.Filename,
-		ContentType: contentType,
+		ContentType: "model/gltf-binary",
 		SizeBytes:   header.Size,
-	}, src)
+		Metadata:    metadata,
+	}, file)
 	if err != nil {
 		return err
 	}
@@ -131,12 +140,42 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	assets, err := h.assets.ListByUser(r.Context(), userID)
+	query := r.URL.Query()
+
+	page, err := strconv.Atoi(query.Get("page"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+
+	limit, err := strconv.Atoi(query.Get("limit"))
+	if err != nil || limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	sort := query.Get("sort")
+	switch sort {
+	case "oldest", "name", "largest", "smallest":
+	default:
+		sort = "newest"
+	}
+
+	result, err := h.assets.List(
+		r.Context(),
+		userID,
+		strings.TrimSpace(query.Get("search")),
+		sort,
+		page,
+		limit,
+	)
 	if err != nil {
 		return err
 	}
 
-	return httpx.WriteJSON(w, http.StatusOK, assets)
+	httpx.WriteJSON(w, http.StatusOK, result)
+	return nil
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) error {
@@ -246,6 +285,9 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Length", fmt.Sprint(item.SizeBytes))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
-	_, err = io.Copy(w, file)
-	return err
+	if _, err := io.Copy(w, file); err != nil {
+		slog.Error("asset download failed", "asset_id", id, "err", err)
+	}
+
+	return nil
 }

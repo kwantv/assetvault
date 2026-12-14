@@ -24,8 +24,15 @@ func (r *Repository) Create(ctx context.Context, arg db.CreateAssetParams) (db.A
 	return r.queries.CreateAsset(ctx, arg)
 }
 
-func (r *Repository) ListByUser(ctx context.Context, userID pgtype.UUID) ([]db.Asset, error) {
-	return r.queries.ListAssetByUser(ctx, userID)
+func (r *Repository) ListByUser(ctx context.Context, arg db.ListAssetByUserParams) ([]db.Asset, error) {
+	return r.queries.ListAssetByUser(ctx, arg)
+}
+
+func (r *Repository) CountByUser(ctx context.Context, userID pgtype.UUID, search string) (int64, error) {
+	return r.queries.CountAssetByUser(ctx, db.CountAssetByUserParams{
+		UserID: userID,
+		Search: search,
+	})
 }
 
 func (r *Repository) GetByID(ctx context.Context, id, userID pgtype.UUID) (db.Asset, error) {

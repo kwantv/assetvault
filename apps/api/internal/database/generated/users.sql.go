@@ -32,9 +32,9 @@ FROM      updated_user
 `
 
 type ChangeUserPasswordParams struct {
-	NewPasswordHash     pgtype.Text
-	UserID              pgtype.UUID
-	CurrentPasswordHash pgtype.Text
+	NewPasswordHash     pgtype.Text `json:"new_password_hash"`
+	UserID              pgtype.UUID `json:"user_id"`
+	CurrentPasswordHash pgtype.Text `json:"current_password_hash"`
 }
 
 func (q *Queries) ChangeUserPassword(ctx context.Context, arg ChangeUserPasswordParams) (int64, error) {
@@ -55,8 +55,8 @@ RETURNING id,
 `
 
 type CreateUserParams struct {
-	Email        string
-	PasswordHash pgtype.Text
+	Email        string      `json:"email"`
+	PasswordHash pgtype.Text `json:"password_hash"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {

@@ -3,23 +3,26 @@ import { cookies } from 'next/headers';
 
 const BACKEND = process.env.GO_API_URL!;
 const FRONTEND = process.env.APP_ORIGIN!;
-const SESSION = 'assetvault_session';
 
 // Server -> Go. Browser's cookie is NOT forwarded automatically.
 export async function goFetch(path: string, init: RequestInit = {}) {
   const jar = await cookies();
   const method = init.method?.toUpperCase() ?? 'GET';
+  const headers = new Headers(init.headers)
+
+  if (!(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json")
+  }
+
+  headers.set("cookie", jar.toString())
+
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    headers.set("Origin", FRONTEND)
+  }
 
   return fetch(`${BACKEND}/api/v1${path}`, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...init.headers,
-      cookie: jar.toString(),
-      ...(['GET', 'HEAD', 'OPTIONS'].includes(method)
-        ? {}
-        : { Origin: FRONTEND }),
-    },
+    headers,
     cache: 'no-store',
   });
 }

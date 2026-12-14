@@ -16,9 +16,9 @@ async function DashboardShell({ children }: { children: ReactNode }) {
 
         <nav className="flex flex-col gap-3">
           <Link href="/dashboard">Overview</Link>
-          <Link href="/dashboard/assets">Assets</Link>
-          <Link href="/dashboard/collections">Collections</Link>
-          <Link href="/dashboard/settings">Settings</Link>
+          <Link href="/assets">Assets</Link>
+          <Link href="#">Collections</Link>
+          <Link href="#">Settings</Link>
         </nav>
 
         <div className="mt-auto flex flex-col gap-3">
