@@ -1,31 +1,17 @@
 
 'use client';
 
-import { useActionState } from 'react';
-import { useFormStatus } from 'react-dom';
-import { updateAsset, type UpdateState } from '@/app/assets/actions';
-import type { Asset } from '@/lib/assets';
+import { updateAsset } from '@/app/(dashboard)/assets/actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-
-function SubmitButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button type="submit" disabled={pending}>
-      {pending ? 'Saving...' : 'Save changes'}
-    </Button>
-  );
-}
+import type { Asset } from '@/app/(dashboard)/assets/queries';
+import { useActionState } from 'react';
 
 export function EditAssetForm({ asset }: { asset: Asset }) {
   const update = updateAsset.bind(null, asset.id);
-  const [state, formAction] = useActionState<UpdateState, FormData>(
-    update,
-    { error: null },
-  );
+  const [state, formAction, pending] = useActionState(update, undefined);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -50,13 +36,15 @@ export function EditAssetForm({ asset }: { asset: Asset }) {
         />
       </div>
 
-      {state.error && (
+      {state?.error && (
         <p role="alert" className="text-sm text-destructive">
           {state.error}
         </p>
       )}
 
-      <SubmitButton />
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Saving...' : 'Save changes'}
+      </Button>
     </form>
   );
 }

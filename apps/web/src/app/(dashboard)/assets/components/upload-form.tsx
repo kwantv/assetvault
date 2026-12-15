@@ -1,26 +1,13 @@
 'use client';
 
 import { useActionState } from 'react';
-import { useFormStatus } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { uploadAsset, type UploadState } from '@/app/assets/actions';
-
-const initialState: UploadState = { error: null };
-
-function SubmitButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button type="submit" disabled={pending}>
-      {pending ? 'Uploading...' : 'Upload asset'}
-    </Button>
-  );
-}
+import { uploadAsset } from '@/app/(dashboard)/assets/actions';
 
 export function UploadForm() {
-  const [state, action] = useActionState(uploadAsset, initialState);
+  const [state, action, pending] = useActionState(uploadAsset, undefined);
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -57,14 +44,16 @@ export function UploadForm() {
         </p>
       </div>
 
-      {state.error && (
+      {state?.error && (
         <p role="alert" className="text-sm text-destructive">
           {state.error}
         </p>
       )}
 
       <div>
-        <SubmitButton />
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Uploading...' : 'Upload asset'}
+        </Button>
       </div>
     </form>
   );

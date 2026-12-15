@@ -11,11 +11,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { getAsset } from '@/lib/assets';
+import { getAsset } from '@/app/(dashboard)/assets/queries';
 import { requireUser } from '@/lib/dal';
 import { ModelViewer } from '../components/model-viewer';
-import { EditAssetForm } from '../components/edit-asset-form';
-import { DeleteAssetButton } from '../components/delete-asset-button';
+import { EditAssetForm } from '../components/edit-form';
+import { DeleteAssetButton } from '../components/delete-form';
 
 type Props = {
   params: Promise<{ assetID: string }>;

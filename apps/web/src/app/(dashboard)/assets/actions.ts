@@ -3,19 +3,12 @@
 import { revalidatePath } from 'next/cache';
 import { goFetch } from '@/lib/go';
 import { redirect } from 'next/navigation';
-
-export type UploadState = {
-  error: string | null;
-};
-
-export type UpdateState = {
-  error: string | null;
-};
+// import { FormState } from '@/lib/types';
 
 export async function uploadAsset(
-  _prevState: UploadState,
+  _prevState: { error?: string } | undefined,
   formData: FormData,
-): Promise<UploadState> {
+) {
   const res = await goFetch('/assets', {
     method: 'POST',
     body: formData,
@@ -31,15 +24,13 @@ export async function uploadAsset(
   }
 
   revalidatePath('/assets');
-
-  return { error: null };
 }
 
 export async function updateAsset(
   id: string,
-  _prevState: UpdateState,
+  _prevState: { error?: string } | undefined,
   formData: FormData,
-): Promise<UpdateState> {
+) {
   const res = await goFetch(`/assets/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify({
@@ -49,19 +40,16 @@ export async function updateAsset(
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
+    const body = await res.json();
+    const msg = body?.msg;
+
     return {
-      error:
-        typeof body?.msg === 'string'
-          ? body.msg
-          : 'Failed to update asset.',
+      error: typeof msg === 'string' ? msg : 'Failed to update asset.',
     };
   }
 
   revalidatePath('/assets');
   revalidatePath(`/assets/${id}`);
-
-  return { error: null };
 }
 
 export async function deleteAsset(id: string) {

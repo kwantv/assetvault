@@ -1,7 +1,12 @@
 import { cache } from 'react';
 import { goFetch } from './go';
 import { redirect } from 'next/navigation';
-import { User } from './types';
+
+export type User = {
+  id: string;
+  email: string;
+  created_at: string;
+};
 
 export const getUser = cache(async (): Promise<User | null> => {
   const res = await goFetch('/auth/me');

@@ -105,6 +105,10 @@ func (s *Service) List(
 		return ListResult{}, err
 	}
 
+	if items == nil {
+		items = []db.Asset{}
+	}
+
 	total, err := s.repo.CountByUser(ctx, userID, search)
 	if err != nil {
 		return ListResult{}, err

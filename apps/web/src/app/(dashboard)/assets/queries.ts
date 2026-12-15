@@ -1,6 +1,5 @@
 import 'server-only'
-import { goFetch, goJson } from './go';
-
+import { goFetch, goJson } from '@/lib/go';
 
 export type AssetMetadata = {
   format: string;
@@ -51,7 +50,11 @@ export async function getAssets(params: AssetListParams = {}) {
   if (params.search) query.set('search', params.search);
   if (params.sort) query.set('sort', params.sort);
 
-  return goJson<AssetList>(`/assets?${query.toString()}`);
+  const result = await goJson<AssetList>(`/assets?${query.toString()}`);
+  return {
+    ...result,
+    items: result.items ?? []
+  }
 }
 
 export async function getAsset(id: string): Promise<Asset | null> {

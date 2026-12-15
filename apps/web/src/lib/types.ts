@@ -1,5 +1,1 @@
-export type User = {
-  id: string;
-  email: string;
-  created_at: string;
-};
+export type FormState = { error?: string } | undefined;

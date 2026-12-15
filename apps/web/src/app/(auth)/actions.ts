@@ -1,10 +1,8 @@
 'use server';
 
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { goFetch, forwardSetCookies } from '@/lib/go';
-
-export type FormState = { error?: string } | undefined;
+import { FormState } from '@/lib/types';
 
 export async function loginAction(
   _state: FormState,

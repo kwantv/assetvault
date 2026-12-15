@@ -1,6 +1,6 @@
 'use client';
 
-import { deleteAsset } from '@/app/assets/actions';
+import { deleteAsset } from '@/app/(dashboard)/assets/actions';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 

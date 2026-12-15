@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Box, Download, Layers3 } from 'lucide-react';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
-import type { Asset } from '@/lib/assets';
+import type { Asset } from '@/app/(dashboard)/assets/queries';
 import { cn } from 'cn';
 
 function formatBytes(bytes: number) {

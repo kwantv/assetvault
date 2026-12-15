@@ -1,8 +1,7 @@
-
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { requireUser } from "@/lib/dal";
-import { logoutAction } from "@/app/actions/auth";
+import { logoutAction } from "@/app/(auth)/actions";
 
 async function DashboardShell({ children }: { children: ReactNode }) {
   const user = await requireUser();
