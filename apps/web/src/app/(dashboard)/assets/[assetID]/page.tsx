@@ -40,6 +40,10 @@ async function AssetDetails({ params }: Props) {
 
   const metadata = asset.metadata;
 
+  const modelURL = metadata.format === 'gltf' && metadata.main_file
+    ? `/api/assets/${asset.id}/file/${metadata.main_file.split('/').map(encodeURIComponent).join('/')}`
+    : `/api/assets/${asset.id}/file`;
+
   return (
     <main className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -61,7 +65,7 @@ async function AssetDetails({ params }: Props) {
         </Link>
       </div>
 
-      <ModelViewer url={`/api/assets/${asset.id}/file`} />
+      <ModelViewer url={modelURL} assetID={assetID} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>

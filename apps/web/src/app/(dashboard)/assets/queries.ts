@@ -13,6 +13,7 @@ export type AssetMetadata = {
   bounds_min?: number[];
   bounds_max?: number[];
   dimensions?: number[];
+  main_file?: string;
 };
 
 export type Asset = {

@@ -10,3 +10,7 @@ type Storage interface {
 	Open(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
 }
+
+type PackageStorage interface {
+	OpenPackageFile(ctx context.Context, key, name string) (io.ReadCloser, error)
+}

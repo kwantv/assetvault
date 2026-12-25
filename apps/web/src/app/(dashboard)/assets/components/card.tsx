@@ -1,9 +1,15 @@
-import Link from 'next/link';
-import { Box, Download, Layers3 } from 'lucide-react';
-import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
-import { buttonVariants } from '@/components/ui/button';
-import type { Asset } from '@/app/(dashboard)/assets/queries';
-import { cn } from 'cn';
+import Link from "next/link";
+import { Box, Download, Layers3 } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
+import type { Asset } from "@/app/(dashboard)/assets/queries";
+import { cn } from "cn";
+import Image from "next/image";
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -14,9 +20,9 @@ function formatBytes(bytes: number) {
 }
 
 function formatDimensions(dimensions?: number[]) {
-  if (!dimensions || dimensions.length !== 3) return 'Unavailable';
+  if (!dimensions || dimensions.length !== 3) return "Unavailable";
 
-  return dimensions.map((value) => Number(value.toFixed(2))).join(' × ');
+  return dimensions.map((value) => Number(value.toFixed(2))).join(" × ");
 }
 
 export function AssetCard({ asset }: { asset: Asset }) {
@@ -25,15 +31,19 @@ export function AssetCard({ asset }: { asset: Asset }) {
   return (
     <Card className="flex flex-col">
       <CardHeader>
-        <div className="mb-3 flex aspect-video items-center justify-center rounded-md bg-muted">
+        <div className="relative mb-3 flex aspect-video items-center justify-center overflow-hidden rounded-md bg-muted">
           <Box className="size-12 text-muted-foreground" />
+          <Image
+            src={`/api/assets/${asset.id}/thumbnail`}
+            alt={asset.name}
+            fill
+            unoptimized
+            className="object-cover"
+          />
         </div>
 
         <h2 className="truncate font-semibold">
-          <Link
-            href={`/assets/${asset.id}`}
-            className="hover:underline"
-          >
+          <Link href={`/assets/${asset.id}`} className="hover:underline">
             {asset.name}
           </Link>
         </h2>
@@ -44,7 +54,7 @@ export function AssetCard({ asset }: { asset: Asset }) {
 
       <CardContent className="flex-1 space-y-3 text-sm">
         <p className="text-muted-foreground">
-          {asset.description || 'No description'}
+          {asset.description || "No description"}
         </p>
 
         <div className="grid grid-cols-2 gap-3">
@@ -73,14 +83,18 @@ export function AssetCard({ asset }: { asset: Asset }) {
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Layers3 className="size-3.5" />
-          <span>GLB {metadata?.version ?? ''}</span>
+          <span>GLB {metadata?.version ?? ""}</span>
           <span>·</span>
           <span>{new Date(asset.created_at).toLocaleDateString()}</span>
         </div>
       </CardContent>
 
       <CardFooter>
-        <Link href={`/api/assets/${asset.id}/file`} className={cn(buttonVariants({variant: "outline"}), 'w-full')} download>
+        <Link
+          href={`/api/assets/${asset.id}/file`}
+          className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+          download
+        >
           <Download className="mr-2 size-4" />
           Download
         </Link>

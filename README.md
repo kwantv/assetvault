@@ -162,7 +162,7 @@ The learning path is organized into six levels. Topics may be revisited when the
 
 ## Level 01 — Web Fundamentals & Networking
 
-- [ ] HTTP request/response lifecycle
+- [x] HTTP request/response lifecycle
 - [ ] HTTP methods and status codes
 - [ ] Headers, cookies, and content types
 - [ ] DNS resolution
@@ -529,11 +529,11 @@ Do not delete the persistent PostgreSQL volume as a troubleshooting shortcut. Ch
 - [x] Create Docker Compose PostgreSQL service.
 - [x] Create configuration package.
 - [x] Implement PostgreSQL connection pool.
-- [ ] Verify migrations and sqlc generation.
-- [ ] Verify API startup and graceful shutdown.
-- [ ] Verify liveness and readiness endpoints.
-- [ ] Complete user registration workflow.
-- [ ] Add automated tests.
+- [x] Verify migrations and sqlc generation.
+- [x] Verify API startup and graceful shutdown.
+- [x] Verify liveness and readiness endpoints.
+- [x] Complete user registration workflow.
+- [x] Add automated tests.
 - [ ] Introduce Redis.
 - [ ] Establish workspace and user relationships.
 
@@ -542,32 +542,32 @@ Do not delete the persistent PostgreSQL volume as a troubleshooting shortcut. Ch
 - [ ] Integrate MinIO.
 - [ ] Configure S3-compatible object storage.
 - [ ] Implement presigned upload URLs.
-- [ ] Validate file types and file sizes.
-- [ ] Create asset metadata model.
-- [ ] Implement asset creation and retrieval.
+- [x] Validate file types and file sizes.
+- [x] Create asset metadata model.
+- [x] Implement asset creation and retrieval.
 - [ ] Implement collections and tags.
-- [ ] Implement downloads.
+- [x] Implement downloads.
 - [ ] Track storage usage and quotas.
 
 ## Milestone 03 — Processing Pipeline
 
 - [ ] Introduce background workers.
 - [ ] Integrate Asynq and Redis.
-- [ ] Extract file metadata.
+- [x] Extract file metadata.
 - [ ] Generate image thumbnails.
-- [ ] Generate 3D previews.
-- [ ] Inspect GLB/GLTF structure.
-- [ ] Extract meshes, materials, textures, and animations.
+- [x] Generate 3D previews.
+- [x] Inspect GLB/GLTF structure.
+- [x] Extract meshes, materials, textures, and animations.
 - [ ] Track processing status.
 - [ ] Implement retries and idempotency.
 - [ ] Notify clients when processing finishes.
 
 ## Milestone 04 — Asset Discovery
 
-- [ ] Implement full-text search.
-- [ ] Implement filtering and sorting.
+- [x] Implement full-text search.
+- [x] Implement filtering and sorting.
 - [ ] Optimize database queries.
-- [ ] Implement pagination.
+- [x] Implement pagination.
 - [ ] Implement asset versioning.
 - [ ] Implement duplicate detection.
 

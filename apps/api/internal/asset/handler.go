@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -15,9 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/kwantv/asset_vault/apps/api/internal/authctx"
 	"github.com/kwantv/asset_vault/apps/api/internal/httpx"
+	"golang.org/x/image/webp"
 )
 
-const maxUploadSize = 100 << 20 // 100 MiB
+const maxUploadSize = 100 << 20  // 100 MiB
+const maxThumbnailSize = 2 << 20 // 2 MiB
 
 type Handler struct {
 	assets *Service
@@ -52,7 +55,7 @@ func assetID(r *http.Request) (pgtype.UUID, error) {
 	return id, nil
 }
 
-func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
+func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
 
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -100,18 +103,35 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	if strings.ToLower(filepath.Ext(header.Filename)) != ".glb" {
+	filename := strings.ToLower(header.Filename)
+
+	var metadata Metadata
+	var contentType string
+
+	switch filepath.Ext(filename) {
+	case ".glb":
+		metadata, err = parseGLB(file, header.Size)
+		contentType = "model/gltf-binary"
+
+	case ".gltf":
+		metadata, err = parseGLTF(file, header.Size)
+		contentType = "model/gltf+json"
+
+	case ".zip":
+		metadata, err = parseGLTFZip(file, header.Size)
+		contentType = "application/zip"
+
+	default:
 		return &httpx.APIError{
 			Status: http.StatusUnsupportedMediaType,
-			Msg:    "only GLB files are supported",
+			Msg:    "supported formats are GLB, glTF, and ZIP",
 		}
 	}
 
-	metadata, err := parseGLB(file, header.Size)
 	if err != nil {
 		return &httpx.APIError{
 			Status: http.StatusUnsupportedMediaType,
-			Msg:    "invalid or unsupported GLB file",
+			Msg:    "invalid or unsupported 3D asset",
 		}
 	}
 
@@ -123,7 +143,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) error {
 		Name:        req.Name,
 		Description: req.Description,
 		FileName:    header.Filename,
-		ContentType: "model/gltf-binary",
+		ContentType: contentType,
 		SizeBytes:   header.Size,
 		Metadata:    metadata,
 	}, file)
@@ -288,6 +308,164 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) error {
 	if _, err := io.Copy(w, file); err != nil {
 		slog.Error("asset download failed", "asset_id", id, "err", err)
 	}
+
+	return nil
+}
+
+func (h *Handler) DownloadPackageFile(w http.ResponseWriter, r *http.Request) error {
+	userID, err := assetUserID(r)
+	if err != nil {
+		return err
+	}
+
+	id, err := assetID(r)
+	if err != nil {
+		return err
+	}
+
+	name := chi.URLParam(r, "*")
+
+	_, file, err := h.assets.OpenPackageFile(r.Context(), userID, id, name)
+	if errors.Is(err, ErrNotFound) {
+		return httpx.NotFound()
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	contentType := mime.TypeByExtension(filepath.Ext(name))
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+
+	filename := filepath.Base(name)
+	disposition := mime.FormatMediaType("inline", map[string]string{
+		"filename": filename,
+	})
+
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", disposition)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	if _, err := io.Copy(w, file); err != nil {
+		slog.Error("asset package file request failed", "asset_id", id, "err", err)
+	}
+
+	return nil
+}
+
+func (h *Handler) UploadThumbnail(w http.ResponseWriter, r *http.Request) error {
+	userID, err := assetUserID(r)
+	if err != nil {
+		return err
+	}
+
+	id, err := assetID(r)
+	if err != nil {
+		return err
+	}
+
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "image/webp" {
+		return &httpx.APIError{
+			Status: http.StatusUnsupportedMediaType,
+			Msg:    "thumbnail must be a WebP image",
+		}
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxThumbnailSize)
+
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return &httpx.APIError{
+				Status: http.StatusRequestEntityTooLarge,
+				Msg:    "thumbnail exceeds the 2 MiB limit",
+			}
+		}
+
+		return &httpx.APIError{
+			Status: http.StatusBadRequest,
+			Msg:    "invalid thumbnail",
+		}
+	}
+
+	config, err := webp.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width < 1 || config.Height < 1 ||
+		config.Width > 1024 || config.Height > 1024 {
+		fmt.Print(config.Width, config.Height)
+		return &httpx.APIError{
+			Status: http.StatusBadRequest,
+			Msg:    "invalid thumbnail dimensions or WebP data",
+		}
+	}
+
+	if err := h.assets.SaveThumbnail(r.Context(), userID, id, bytes.NewReader(data)); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return httpx.NotFound()
+		}
+		return err
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (h *Handler) DownloadThumbnail(w http.ResponseWriter, r *http.Request) error {
+	userID, err := assetUserID(r)
+	if err != nil {
+		return err
+	}
+
+	id, err := assetID(r)
+	if err != nil {
+		return err
+	}
+
+	file, err := h.assets.OpenThumbnail(r.Context(), userID, id)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrThumbnailNotFound) {
+		return httpx.NotFound()
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
+	if _, err := io.Copy(w, file); err != nil {
+		slog.Error("asset thumbnail request failed", "asset_id", id, "err", err)
+	}
+
+	return nil
+}
+
+func (h *Handler) HeadThumbnail(w http.ResponseWriter, r *http.Request) error {
+	userID, err := assetUserID(r)
+	if err != nil {
+		return err
+	}
+
+	id, err := assetID(r)
+	if err != nil {
+		return err
+	}
+
+	file, err := h.assets.OpenThumbnail(r.Context(), userID, id)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrThumbnailNotFound) {
+		return httpx.NotFound()
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.WriteHeader(http.StatusOK)
 
 	return nil
 }

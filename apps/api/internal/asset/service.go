@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 )
 
 var ErrNotFound = errors.New("asset not found")
+var ErrThumbnailNotFound = errors.New("asset thumbnail not found")
 
 type Service struct {
 	repo    *Repository
@@ -155,6 +157,10 @@ func (s *Service) Delete(ctx context.Context, userID, assetID pgtype.UUID) error
 		return fmt.Errorf("delete asset file: %w", err)
 	}
 
+	if err := s.storage.Delete(ctx, item.StorageKey+".thumbnail.png"); err != nil {
+		return fmt.Errorf("delete asset thumbnail: %w", err)
+	}
+
 	return nil
 }
 
@@ -170,4 +176,69 @@ func (s *Service) OpenFile(ctx context.Context, userID, assetID pgtype.UUID) (db
 	}
 
 	return item, file, nil
+}
+
+func (s *Service) OpenPackageFile(
+	ctx context.Context,
+	userID, assetID pgtype.UUID,
+	name string,
+) (db.Asset, io.ReadCloser, error) {
+	item, err := s.GetByID(ctx, userID, assetID)
+	if err != nil {
+		return db.Asset{}, nil, err
+	}
+
+	var metadata Metadata
+	if err := json.Unmarshal(item.Metadata, &metadata); err != nil {
+		return db.Asset{}, nil, fmt.Errorf("read asset metadata: %w", err)
+	}
+
+	if metadata.Format != "gltf" {
+		return db.Asset{}, nil, ErrNotFound
+	}
+
+	packageStorage, ok := s.storage.(storage.PackageStorage)
+	if !ok {
+		return db.Asset{}, nil, fmt.Errorf("storage does not support packages")
+	}
+
+	file, err := packageStorage.OpenPackageFile(ctx, item.StorageKey, name)
+	if errors.Is(err, os.ErrNotExist) {
+		return db.Asset{}, nil, ErrNotFound
+	}
+	if err != nil {
+		return db.Asset{}, nil, fmt.Errorf("open package file: %w", err)
+	}
+
+	return item, file, nil
+}
+
+func (s *Service) SaveThumbnail(ctx context.Context, userID, assetID pgtype.UUID, src io.Reader) error {
+	item, err := s.GetByID(ctx, userID, assetID)
+	if err != nil {
+		return err
+	}
+
+	if err := s.storage.Save(ctx, item.StorageKey+".thumbnail.webp", src); err != nil {
+		return fmt.Errorf("save asset thumbnail: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Service) OpenThumbnail(ctx context.Context, userID, assetID pgtype.UUID) (io.ReadCloser, error) {
+	item, err := s.GetByID(ctx, userID, assetID)
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := s.storage.Open(ctx, item.StorageKey+".thumbnail.webp")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrThumbnailNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open asset thumbnail: %w", err)
+	}
+
+	return file, nil
 }

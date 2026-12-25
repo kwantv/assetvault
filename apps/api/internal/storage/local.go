@@ -1,13 +1,28 @@
 package storage
 
 import (
+	"archive/zip"
 	"context"
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
+
+type packageReadCloser struct {
+	io.ReadCloser
+	file *os.File
+}
+
+func (r *packageReadCloser) Close() error {
+	err := r.ReadCloser.Close()
+	if closeErr := r.file.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
 
 type Local struct {
 	root string
@@ -52,6 +67,63 @@ func (s *Local) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	}
 
 	return file, nil
+}
+
+func (s *Local) OpenPackageFile(ctx context.Context, key, name string) (io.ReadCloser, error) {
+	if name == "" ||
+		strings.Contains(name, "\\") ||
+		path.IsAbs(name) ||
+		path.Clean(name) != name ||
+		name == ".." ||
+		strings.HasPrefix(name, "../") {
+		return nil, fmt.Errorf("invalid package path")
+	}
+
+	filePath, err := s.path(key)
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := os.Open(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("open package: %w", err)
+	}
+
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+
+	zr, err := zip.NewReader(file, info.Size())
+	if err != nil {
+		file.Close()
+		return nil, fmt.Errorf("read package: %w", err)
+	}
+
+	for _, entry := range zr.File {
+		if entry.Name != name {
+			continue
+		}
+
+		if entry.FileInfo().IsDir() {
+			break
+		}
+
+		src, err := entry.Open()
+		if err != nil {
+			file.Close()
+			return nil, fmt.Errorf("open package entry: %w", err)
+		}
+
+		return &packageReadCloser{
+			ReadCloser: src,
+			file:       file,
+		}, nil
+	}
+
+	file.Close()
+	return nil, os.ErrNotExist
 }
 
 func (s *Local) Delete(ctx context.Context, key string) error {

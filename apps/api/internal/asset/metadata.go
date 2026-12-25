@@ -14,4 +14,6 @@ type Metadata struct {
 	BoundsMin  []float64 `json:"bounds_min,omitempty"`
 	BoundsMax  []float64 `json:"bounds_max,omitempty"`
 	Dimensions []float64 `json:"dimensions,omitempty"`
+
+	MainFile string `json:"main_file,omitempty"`
 }

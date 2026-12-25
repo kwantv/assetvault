@@ -36,7 +36,7 @@ export function UploadForm() {
           id="file"
           name="file"
           type="file"
-          accept=".glb,model/gltf-binary"
+          accept=".glb,.gltf,.zip"
           required
         />
         <p className="text-xs text-muted-foreground">

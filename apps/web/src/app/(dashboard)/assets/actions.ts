@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 import { goFetch } from '@/lib/go';
 import { redirect } from 'next/navigation';
-// import { FormState } from '@/lib/types';
 
 export async function uploadAsset(
   _prevState: { error?: string } | undefined,
@@ -58,14 +57,37 @@ export async function deleteAsset(id: string) {
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(
-      typeof body?.msg === 'string'
-        ? body.msg
-        : 'Failed to delete asset.',
-    );
+    const body = await res.json();
+    const msg = body?.msg;
+
+    return {
+      error: typeof msg === 'string' ? msg : 'Failed to delete asset.',
+    };
   }
 
   revalidatePath('/assets');
   redirect('/assets');
+}
+
+export async function uploadThumbnail(id: string, blob: Blob) {
+  const res = await goFetch(
+    `/assets/${encodeURIComponent(id)}/thumbnail`,
+    {
+      method: 'post',
+      headers: { "Content-Type": "image/webp" },
+      body: blob,
+    }
+  )
+
+  if (!res.ok) {
+    const body = await res.json();
+    const msg = body?.msg;
+
+    return {
+      error: typeof msg === 'string' ? msg : 'Failed to save thumbnail.',
+    };
+  }
+
+  revalidatePath(`/assets/${id}`)
+  revalidatePath('/assets')
 }
